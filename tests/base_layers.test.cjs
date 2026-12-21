@@ -65,7 +65,9 @@ function harness(options = {}) {
     clearTimeout(id) { timers.delete(id); },
   });
   window.basemapTest.syncInitialBanner();
-  const layers = window.basemapTest.createBaseLayers(options.designId);
+  const layers = options.config?.boundaryView
+    ? window.VectoplanBasemap.create(window.OPENLAYER_CONFIG, options.designId, null, window.loadRenderer)
+    : window.basemapTest.createBaseLayers(options.designId);
   return {
     layers, notifications, styleCalls, vectorSource, timers,
     savedDesign: window.basemapTest.readMapDesignPreference(),
@@ -172,6 +174,15 @@ test('late style completion after timeout cannot cover the OSM fallback', async 
   await settle();
   assertVisible(h, 'osm');
   assert.equal(h.layers.openfreemap.getLayers()[0].visible, false);
+});
+
+test('the boundary dialog fails without ever activating the raster fallback', async () => {
+  const h = harness({ config: { boundaryView: true } });
+  await settle();
+  assertVisible(h, 'openfreemap');
+  h.vectorSource.emit('tileloaderror');
+  assertVisible(h, null);
+  assert.equal(h.timers.size, 0);
 });
 
 test('a hung renderer cannot delay the final fallback indefinitely', async () => {

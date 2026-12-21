@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" data-mobile-device-parents="{{ config.get('OPENLAYER_ALLOWED_FRAME_PARENTS', [])|tojson|forceescape }}">
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
@@ -462,7 +462,7 @@
   </noscript>
 
   <!-- Professionelles UI-CSS nach den kritischen Fallback-Regeln laden. -->
-  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=20260912-map-design-1"/>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}?v=20260912-map-design-2"/>
 </head>
 <body>
   <!-- Kartenfläche -->
@@ -844,6 +844,7 @@
         var flatConfig = {
           token: {{ (mapbox_token or "") | tojson }},
           styleId: {{ (style_id or "mapbox/light-v11") | tojson }},
+          hasProjectPosition: {{ (true if has_project_position else false) | tojson }},
           lon: {{ (lon if lon is defined else 13.405) | tojson }},
           lat: {{ (lat if lat is defined else 52.52) | tojson }},
           zoom: {{ (zoom if zoom is defined else 17) | tojson }},
@@ -901,6 +902,7 @@
         window.OPENLAYER_CONFIG = Object.freeze({
           token: flatConfig.token,
           styleId: flatConfig.styleId,
+          hasProjectPosition: flatConfig.hasProjectPosition,
           lon: flatConfig.lon,
           lat: flatConfig.lat,
           zoom: flatConfig.zoom,
@@ -1005,6 +1007,7 @@
         window.OPENLAYER_CONFIG = Object.freeze({
           token: "",
           styleId: "mapbox/light-v11",
+          hasProjectPosition: false,
           lon: 13.405,
           lat: 52.52,
           zoom: 17,
@@ -1074,8 +1077,10 @@
   </script>
 
   <!-- Lokales JS -->
+  <script src="{{ url_for('static', filename='js/mobile-location.js') }}?v=1" defer></script>
   <script src="{{ url_for('static', filename='js/basemap.js') }}?v=20260912-project-cache-1" defer></script>
   <script src="{{ url_for('static', filename='js/map-cache-status.js') }}?v=20260912-project-cache-1" defer></script>
-  <script src="{{ url_for('static', filename='js/main.js') }}?v=20260912-parcels-3" defer></script>
+  <script src="{{ url_for('static', filename='js/main.js') }}?v=project-position-6" defer></script>
+  <script defer src="{{ url_for('static', filename='workspace_activity.js') }}"></script>
 </body>
 </html>

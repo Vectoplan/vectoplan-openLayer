@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+import math
 import os
 import requests
 from functools import lru_cache
@@ -55,6 +56,7 @@ def terrain_map_view():
     config = {
         "token": "", "tokenUsable": False, "styleRequiresMapboxToken": False,
         "projectPublicId": request.args.get("map_project_id", "")[:160],
+        "boundaryView": request.args.get("view") == "boundary",
     }
     response = make_response(render_template("terrain.html", basemap_config=config))
     response.headers["Cache-Control"] = "no-store"
@@ -611,18 +613,17 @@ def _build_context(settings: Settings) -> dict[str, Any]:
         map_disable_scroll = _safe_bool(getattr(settings, "map_disable_scroll", False), False)
         map_enable_wheel_zoom = _safe_bool(getattr(settings, "map_enable_wheel_zoom", not map_disable_scroll), True)
 
-        lon = _clamp_float(
-            _to_float(request.args.get("lon"), map_default_lon),
-            -180.0,
-            180.0,
-        )
-        lat = _clamp_float(
-            _to_float(request.args.get("lat"), map_default_lat),
-            -90.0,
-            90.0,
-        )
+        lon = _to_float(request.args.get("lon"), math.nan)
+        lat = _to_float(request.args.get("lat"), math.nan)
+        has_position = (math.isfinite(lon) and math.isfinite(lat)
+                        and -180 <= lon <= 180 and -90 <= lat <= 90 and (abs(lon) >= .01 or abs(lat) >= .01))
+        if not has_position:
+            # View only. Never combine one project coordinate with a default.
+            lon, lat = map_default_lon, map_default_lat
+            if not (5 <= lon <= 16 and 47 <= lat <= 55.2):
+                lon, lat = 13.405, 52.52
         zoom = _clamp_int(
-            _to_int(request.args.get("zoom"), map_default_zoom),
+            _to_int(request.args.get("zoom"), map_default_zoom) if has_position else min(12, map_default_zoom),
             map_min_zoom,
             map_max_zoom,
         )
@@ -689,6 +690,7 @@ def _build_context(settings: Settings) -> dict[str, Any]:
             "mapbox_token_present": token_present,
             "lon": lon,
             "lat": lat,
+            "has_project_position": has_position,
             "zoom": zoom,
             "min_zoom": map_min_zoom,
             "max_zoom": map_max_zoom,

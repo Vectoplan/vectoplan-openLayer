@@ -37,3 +37,12 @@ def test_terrain_renderer_carries_the_project_without_credentials():
     response = client().get("/map/terrain?map_project_id=core_test")
     assert b'"projectPublicId": "core_test"' in response.data
     assert b'"tokenUsable": false' in response.data
+    assert b'"boundaryView": false' in response.data
+    assert b'width:768px;height:768px' in response.data
+
+
+def test_boundary_view_uses_responsive_openlayer_renderer():
+    response = client().get("/map/terrain?view=boundary&map_project_id=prj_test")
+    assert b'"boundaryView": true' in response.data
+    assert b'"projectPublicId": "prj_test"' in response.data
+    assert b'width:100vw;height:100vh' in response.data

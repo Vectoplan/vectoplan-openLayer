@@ -56,6 +56,8 @@
 
     function useOsm() {
       if (baseLayers.provider !== "openfreemap") { return; }
+      // A boundary sketch must never place a blocked raster response under the drawing.
+      if (cfg.boundaryView || cfg.vectorOnly) { activate(null); return; }
       logWarn("[OpenLayer] OpenFreeMap unavailable; using OSM");
       activate("osm");
     }
@@ -101,7 +103,7 @@
         baseLayers.openfreemap.getLayers().push(group);
         var styleUrl = designId === "light" ? OPENFREEMAP_STYLE_URL : "https://tiles.openfreemap.org/styles/" + designId;
         var projectId = cfg.projectPublicId;
-        if (projectId && /^[A-Za-z0-9_-]{1,160}$/.test(projectId)) {
+        if (projectId && !projectId.startsWith("demo_") && /^[A-Za-z0-9_-]{1,160}$/.test(projectId)) {
           styleUrl = "/api/map/projects/" + encodeURIComponent(projectId) + "/style/" + designId;
         }
         return loadStyle(styleUrl).then(function (style) {

@@ -1,0 +1,20 @@
+{
+  "targets": {
+    "lageplan": {
+      "label": "Lageplan",
+      "path": "04_Pläne/04_Bestand"
+    }
+  },
+  "documents": {
+    "map": {
+      "system": "lageplan",
+      "label": "Lageplan",
+      "extensions": [
+        ".dxf",
+        ".dwg",
+        ".zip",
+        ".pdf"
+      ]
+    }
+  }
+}

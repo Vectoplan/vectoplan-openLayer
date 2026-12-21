@@ -2,7 +2,8 @@
   "use strict";
   var identity = window.OPENLAYER_CONFIG?.projectPublicId;
   var node = document.getElementById("map-cache-status");
-  if (!identity || !node) return;
+  // Temporary projects never acquire a persistent map cache in Core.
+  if (!identity || !node || identity.startsWith("demo_")) return;
   var stopped = false, timer;
   async function update() {
     if (stopped) return;
