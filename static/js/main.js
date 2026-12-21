@@ -354,6 +354,12 @@
 
     var lon = clamp(numOr(raw.lon, 13.405), -180, 180);
     var lat = clamp(numOr(raw.lat, 52.52), -90, 90);
+    // Older selections occasionally included a metre offset around the
+    // unlocated model origin. This is not a WGS84 project position.
+    if (Math.abs(lon) < .01 && Math.abs(lat) < .01) {
+      lon = 13.405; lat = 52.52;
+      raw = Object.assign({}, raw, {hasProjectPosition:false, zoom:12});
+    }
     var minZoom = clamp(numOr(raw.minZoom, 0), 0, 22);
     var maxZoom = clamp(numOr(raw.maxZoom, 22), minZoom, 22);
     var zoom = clamp(numOr(raw.zoom, 14), minZoom, maxZoom);
@@ -438,6 +444,7 @@
       token: token,
       tokenUsable: usableToken,
       styleId: hasText(raw.styleId) ? asText(raw.styleId, "") : "mapbox/light-v11",
+      hasProjectPosition: asBool(raw.hasProjectPosition, false),
       lon: lon,
       lat: lat,
       zoom: zoom,
@@ -2196,8 +2203,10 @@
       marker.className = "project-location-marker";
       marker.setAttribute("role", cfg.parcelSelectionReadonly ? "img" : "button");
       marker.setAttribute("tabindex", cfg.parcelSelectionReadonly ? "-1" : "0");
-      marker.setAttribute("aria-label", "Zielkoordinate: " + coordinateLabel);
-      marker.setAttribute("title", "Zielkoordinate: " + coordinateLabel);
+      var label = cfg.hasProjectPosition ? "Zielkoordinate: " + coordinateLabel : "Startansicht · Projektstandort offen";
+      if (!cfg.hasProjectPosition) { marker.setAttribute("data-placeholder", label); }
+      marker.setAttribute("aria-label", label);
+      marker.setAttribute("title", label);
       marker.setAttribute("data-lon", Number(cfg.lon).toFixed(8));
       marker.setAttribute("data-lat", Number(cfg.lat).toFixed(8));
       marker.innerHTML = [
@@ -2233,6 +2242,7 @@
     var lat = clamp(numOr(lonLat[1], cfg.lat), -90, 90);
     var projected = ol.proj.fromLonLat([lon, lat]);
 
+    cfg.hasProjectPosition = true;
     cfg.lon = lon;
     cfg.lat = lat;
     state.location.anchorLonLat = [lon, lat];
@@ -2257,6 +2267,7 @@
       var label = lat.toFixed(6) + ", " + lon.toFixed(6);
       state.location.markerElement.setAttribute("aria-label", "Zielkoordinate: " + label);
       state.location.markerElement.setAttribute("title", "Zielkoordinate: " + label + (cfg.parcelSelectionReadonly ? "" : " – zum Verschieben ziehen"));
+      state.location.markerElement.removeAttribute("data-placeholder");
       state.location.markerElement.setAttribute("data-lon", lon.toFixed(8));
       state.location.markerElement.setAttribute("data-lat", lat.toFixed(8));
     }
@@ -2316,7 +2327,8 @@
         state.location.markerDragging = false;
         marker.classList.remove("is-dragging");
         pointerId = null;
-        if (Array.isArray(position)) {
+        if (Array.isArray(position) && (cfg.hasProjectPosition ||
+            Math.hypot(position[0] - state.location.anchorProjected[0], position[1] - state.location.anchorProjected[1]) > 0.01)) {
           updateProjectLocation(
             ol.proj.toLonLat(position, state.view ? state.view.getProjection() : undefined),
             { manualOverride: true, localChange: true }
@@ -2377,6 +2389,18 @@
 
     state.map = map;
     state.view = view;
+    window.addEventListener("message", function (event) {
+      if (event.source !== window.parent || !event.data || event.data.type !== "vectoplan-app:workspace-visibility" || !event.data.visible) return;
+      map.updateSize();
+      map.render();
+    });
+    if (window.VectoplanMobileLocation) {
+      state.mobileLocation = window.VectoplanMobileLocation.create({map: map,
+        projectId: cfg.projectPublicId,
+        parents: JSON.parse(document.documentElement.dataset.mobileDeviceParents || "[]"),
+        parcels: function () { return state.parcelSelection.source ? state.parcelSelection.source.getFeatures() : []; }
+      });
+    }
     state.baseLayers = baseLayers;
 
     state.location.anchorLonLat = [cfg.lon, cfg.lat];
@@ -2583,7 +2607,7 @@
         source: "vectoplan-openlayer",
         detail: {
           projectPublicId: cfg.projectPublicId,
-          projectCoordinate: { longitude: cfg.lon, latitude: cfg.lat },
+          projectCoordinate: cfg.hasProjectPosition ? { longitude: cfg.lon, latitude: cfg.lat } : null,
           projectCoordinateManualOverride: state.location.manualOverride,
           availableParcels: parcelCatalogItems()
         }
@@ -2618,6 +2642,7 @@
     });
     state.parcelSelection.source.clear();
     state.parcelSelection.source.addFeatures(features);
+    if (state.mobileLocation) { state.mobileLocation.refresh(); }
   }
 
   function postParcelSelection() {
@@ -2626,10 +2651,7 @@
       coordinateSpace: "wgs84",
       coveragePolicy: "cell-contained",
       revision: ++state.parcelSelection.revision,
-      projectCoordinate: {
-        longitude: cfg.lon,
-        latitude: cfg.lat
-      },
+      projectCoordinate: cfg.hasProjectPosition ? { longitude: cfg.lon, latitude: cfg.lat } : null,
       projectCoordinateManualOverride: state.location.manualOverride,
       parcels: parcelSelectionItems()
     };
@@ -2654,6 +2676,7 @@
   }
 
   function autoSelectCoordinateParcel(options) {
+    if (!cfg.hasProjectPosition) { return false; }
     options = options || {};
     if (!state.datasetSource || !state.activeDataset || !datasetLooksLikeParcels(state.activeDataset)) { return false; }
     if (!state.parcelSelection.hydrated && !options.force) { return false; }
@@ -2848,8 +2871,11 @@
     if (!coordinateSyncBlocked && incomingManualOverride != null) {
       state.location.manualOverride = asBool(incomingManualOverride, false);
     }
-    if (!coordinateSyncBlocked && Number.isFinite(incomingLongitude) && Number.isFinite(incomingLatitude)) {
-      var coordinateChanged = Math.abs(incomingLongitude - cfg.lon) > 1e-10
+    if (!coordinateSyncBlocked && Number.isFinite(incomingLongitude) && Number.isFinite(incomingLatitude)
+        && Math.abs(incomingLongitude) <= 180 && Math.abs(incomingLatitude) <= 90
+        && String(incomingLongitudeValue).trim() && String(incomingLatitudeValue).trim()
+        && (Math.abs(incomingLongitude) >= .01 || Math.abs(incomingLatitude) >= .01)) {
+      var coordinateChanged = !cfg.hasProjectPosition || Math.abs(incomingLongitude - cfg.lon) > 1e-10
         || Math.abs(incomingLatitude - cfg.lat) > 1e-10;
       if (coordinateChanged) {
         updateProjectLocation([incomingLongitude, incomingLatitude], {
@@ -4124,9 +4150,11 @@
   }
 
   function fetchExportArtifact(url, fallbackName) {
+    var headers = { "Accept": "application/octet-stream, application/zip, application/json" };
+    if (cfg.projectPublicId) headers["X-Vectoplan-Project-Id"] = cfg.projectPublicId;
     return window.fetch(url, {
-      method: "GET",
-      headers: { "Accept": "application/octet-stream, application/zip, application/json" },
+      method: cfg.projectPublicId ? "POST" : "GET",
+      headers: headers,
       credentials: "same-origin"
     }).then(function (response) {
       if (!response.ok) {

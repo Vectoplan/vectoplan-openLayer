@@ -1227,7 +1227,7 @@ def dataset_source(dataset_id: str) -> Response:
 
 
 
-@bp.route("/api/datasets/<string:dataset_id>/export", methods=["GET"])
+@bp.route("/api/datasets/<string:dataset_id>/export", methods=["GET", "POST"])
 def dataset_export(dataset_id: str) -> Response:
     """Exports the selected dataset for the current map coordinate/viewport."""
     try:
@@ -1349,7 +1349,8 @@ def dataset_export(dataset_id: str) -> Response:
         )
         if export_format == "pdf":
             response.headers["X-OpenLayer-Pdf-Scales"] = "100,1000"
-        return response
+        from project_files import publish_response
+        return publish_response(response, "map", f"{dataset_id}:{export_format}", artifact.filename, artifact.content)
 
     except ValueError as exc:
         return _json_error(

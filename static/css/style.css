@@ -120,6 +120,20 @@ body::-webkit-scrollbar {
   z-index: 2200;
 }
 
+.project-location-marker[data-placeholder]:not(.is-dragging)::after {
+  content: attr(data-placeholder);
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  font: 500 13px/1.4 system-ui;
+  color: #164661;
+  background: white;
+  padding: 4px 9px;
+  border-radius: 6px;
+  pointer-events: none;
+}
 .project-location-marker.is-dragging { cursor: grabbing; }
 
 .project-location-marker[tabindex="-1"] {
@@ -1242,3 +1256,8 @@ body {
     width: min(100%, calc(100vw - 78px));
   }
 }
+/* Device location is a separate, non-editable overlay; never the project pin. */
+.mobile-person{position:relative;width:34px;height:44px;pointer-events:none;filter:drop-shadow(0 2px 3px #1238)}
+.mobile-person svg{position:relative;z-index:2}
+.mobile-person__cone{position:absolute;left:-17px;top:-49px;width:68px;height:68px;background:linear-gradient(to top,#2563eb66,transparent);clip-path:polygon(50% 100%,0 0,100% 0);transform-origin:50% 100%;pointer-events:none}
+.mobile-person__cone[hidden]{display:none}

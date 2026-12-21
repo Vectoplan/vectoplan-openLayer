@@ -81,6 +81,7 @@ test('feature styles and labels are reused; edits and style changes invalidate t
 test('early empty hydration does not prevent selecting a parcel from the final batch',()=>{
   const {context:c}=harness();let features=[],serialized=0,selected=0;
   c.state.parcelSelection={hydrated:true,byId:{},revision:0,defaultCoordinateSelectionDone:false};
+  c.cfg.hasProjectPosition=true;
   c.state.location={anchorProjected:[0,0]};c.state.datasetSource.getFeatures=()=>features;
   c.datasetLooksLikeParcels=()=>true;c.parcelSelectionItems=()=>[];
   c.parcelFromFeature=feature=>{serialized++;return {parcelId:feature.id};};
@@ -89,6 +90,10 @@ test('early empty hydration does not prevent selecting a parcel from the final b
   assert.equal(c.autoSelectCoordinateParcel(),false);
   assert.equal(c.state.parcelSelection.defaultCoordinateSelectionDone,false);
   features=[{id:'parcel',getGeometry:()=>({getArea:()=>100,intersectsCoordinate:()=>true})}];
+  c.cfg.hasProjectPosition=false;
+  assert.equal(c.autoSelectCoordinateParcel(),false);
+  assert.equal(selected,0);
+  c.cfg.hasProjectPosition=true;
   assert.equal(c.autoSelectCoordinateParcel(),true);
   assert.equal(serialized,1);assert.equal(selected,1);
   assert.equal(c.state.parcelSelection.byId.parcel.parcelId,'parcel');

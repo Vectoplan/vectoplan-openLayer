@@ -28,9 +28,11 @@
   try {
     await loadLibrary("ol", "10.6.1", "dist/ol.js", function () { return !!window.ol; });
     var basemap = window.VectoplanBasemap;
+    var boundary = window.TERRAIN_BASEMAP_CONFIG.boundaryView;
+    var awaitingRender = false;
     var map = new ol.Map({ target: "map", controls: [], interactions: [], pixelRatio: 1,
-      layers: [], view: new ol.View({ center: [0, 0], zoom: 19, maxZoom: 22 }) });
-    map.setSize([768, 768]);
+      layers: [], view: new ol.View({ center: boundary ? undefined : [0, 0], zoom: 19, maxZoom: 22 }) });
+    if (!boundary) { map.setSize([768, 768]); }
     var layers, revision = 0, queue = [], active = null, disposed = false;
     // A 2x2 metatile has a 128px label gutter on the existing 768px renderer.
     // Neighbouring CAD/3D requests share one render, including source decoding.
@@ -47,16 +49,36 @@
     }
     function announce() {
       if (disposed) { return; }
+      // When the project cache is still warming up, retry the same style
+      // directly. Do not mix raster tiles into a vector study.
+      if (!layers.provider) {
+        if (window.TERRAIN_BASEMAP_CONFIG.projectPublicId && !direct) {
+          applyDesign(true);
+          return;
+        }
+        cancel();
+        send({ type: "unavailable" });
+        return;
+      }
+      if (boundary) {
+        awaitingRender = layers.provider === "openfreemap";
+        send({ type: awaitingRender ? "viewport-ready" : "unavailable" });
+        return;
+      }
       revision++;
       tiles.clear();
       cancel();
       send(Object.assign({ type: "state" }, status()));
     }
-    function applyDesign() {
+    var direct = false;
+    function applyDesign(retry) {
       var design = basemap.readPreference();
-      if (layers && layers.designId === design) { return; }
+      if (layers && layers.designId === design && !retry) { return; }
+      direct = retry === true;
       if (layers) { layers.dispose(); }
-      layers = basemap.create(window.TERRAIN_BASEMAP_CONFIG, design, function () {
+      var config = Object.assign({}, window.TERRAIN_BASEMAP_CONFIG, { vectorOnly:true });
+      if (direct) { delete config.projectPublicId; }
+      layers = basemap.create(config, design, function () {
         // create() announces synchronously, before its return value is assigned.
         queueMicrotask(announce);
       }, function () {
@@ -127,9 +149,30 @@
       tick = setInterval(function () { map.renderSync(); }, 50);
       map.renderSync();
     }
+    // For the parcel dialog draw a single, responsive OpenLayers viewport.
+    // Its overlaid sketch uses pixel offsets from the original project anchor.
+    if (boundary) {
+      map.on("rendercomplete", function () {
+        if (!awaitingRender || disposed || layers.styleLoading || !map.getView().getCenter()) { return; }
+        awaitingRender = false;
+        send({ type: "viewport-loaded", provider: layers.provider });
+      });
+    }
+    function updateViewport(data) {
+      if (data.type !== "viewport" || !Number.isInteger(data.z) || data.z < 12 || data.z > 19 ||
+          ![data.lon, data.lat, data.dx, data.dy].every(Number.isFinite) ||
+          Math.abs(data.lon) > 180 || Math.abs(data.lat) > 85 ||
+          Math.max(Math.abs(data.dx), Math.abs(data.dy)) > 2 ** (data.z + 8)) { return; }
+      var view = map.getView(), origin = ol.proj.fromLonLat([data.lon, data.lat]);
+      view.setZoom(data.z);
+      var resolution = view.getResolution();
+      view.setCenter([origin[0] + data.dx * resolution, origin[1] + data.dy * resolution]);
+      map.renderSync();
+    }
     window.addEventListener("message", function (event) {
       if (event.source !== window.parent || event.origin !== parentOrigin || event.data?.contract !== contract) { return; }
       var data = event.data;
+      if (boundary) { updateViewport(data); return; }
       if (data.type === "state-request") { send(Object.assign({ type: "state" }, status())); return; }
       if (data.type === "tile-cancel" && Number.isSafeInteger(data.id)) {
         queue = queue.filter(function (job) { return job.id !== data.id; });
