@@ -159,7 +159,7 @@
       });
     }
     function updateViewport(data) {
-      if (data.type !== "viewport" || !Number.isInteger(data.z) || data.z < 12 || data.z > 19 ||
+      if (data.type !== "viewport" || !Number.isInteger(data.z) || data.z < 12 || data.z > 22 ||
           ![data.lon, data.lat, data.dx, data.dy].every(Number.isFinite) ||
           Math.abs(data.lon) > 180 || Math.abs(data.lat) > 85 ||
           Math.max(Math.abs(data.dx), Math.abs(data.dy)) > 2 ** (data.z + 8)) { return; }

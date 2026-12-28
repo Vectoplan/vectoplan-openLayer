@@ -31,13 +31,15 @@ test('boundary view follows the sketch pixel offsets and rejects untrusted or in
   const data = {contract,type:'viewport',lon:13,lat:52,dx:25,dy:-10,z:18};
   handlers.message({source:{},origin,data});
   handlers.message({source:parent,origin:'https://other.example',data});
-  handlers.message({source:parent,origin,data:{...data,z:21}});
+  handlers.message({source:parent,origin,data:{...data,z:23}});
   handlers.message({source:parent,origin,data:{...data,dx:NaN}});
   assert.equal(renders.length,0);
   handlers.message({source:parent,origin,data});
   assert.deepEqual([...renders[0]],[150,180]);
   assert.equal(replies[1].type,'viewport-loaded');
   assert.equal(replies[1].provider,'openfreemap');
+  handlers.message({source:parent,origin,data:{...data,z:22}});
+  assert.deepEqual([...renders[1]],[103.125,198.75]);
   handlers.pagehide();
 });
 
